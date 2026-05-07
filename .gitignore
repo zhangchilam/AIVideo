@@ -43,3 +43,6 @@ Thumbs.db
 
 # Trae IDE 配置
 .trae/
+
+# 项目说明文档（本地使用）
+说明文档.md
