@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI漫剧制作工具 - 数据库设计文档</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f7fa;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #eef1f6;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 40px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eef1f6;
+        }
+        h3 {
+            color: #409eff;
+            margin-top: 30px;
+        }
+        h4 {
+            color: #5e6d82;
+            margin-top: 20px;
+            margin-bottom: 10px;
+            background-color: #fff;
+            padding: 10px;
+            border-left: 4px solid #409eff;
+            border-radius: 4px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .section-desc {
+            background-color: #e8f3ff;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 4px solid #409eff;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+            background-color: #fff;
+            box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid #ebeef5;
+        }
+        th {
+            background-color: #f5f7fa;
+            color: #606266;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        tr:hover {
+            background-color: #f9fafc;
+        }
+        code {
+            background-color: #f0f2f5;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #e65100;
+            font-family: Consolas, Monaco, "Courier New", monospace;
+            font-size: 0.9em;
+        }
+        .index-info {
+            font-size: 0.9em;
+            color: #909399;
+            margin-top: -10px;
+            margin-bottom: 20px;
+            padding-left: 10px;
+        }
+        .core-idea {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
+            margin-bottom: 30px;
+        }
+        ul {
+            padding-left: 20px;
+        }
+        li {
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+    <h1>AI漫剧制作工具 - 数据库设计文档</h1>
+
+    <div class="core-idea">
+        <h2>设计核心思路</h2>
+        <ul>
+            <li>
+                <strong>多版本策划文档架构</strong>：
+                <ul>
+                    <li>采用 <code>Project</code> (项目) -> <code>Script</code> (策划文档版本) -> <code>Components</code> (角色/场景/分镜) 的层级结构。</li>
+                    <li><strong>版本控制</strong>：当用户在界面点击“复制文档”或“生成新版本”时，系统会创建一个新的 <code>script_id</code>，并将上一版本的所有关联数据（角色、场景、分镜）全量复制一份。这确保了用户可以随时回溯查看旧版本的完整状态（包括当时的角色立绘和分镜画面）。</li>
+                </ul>
+            </li>
+            <li>
+                <strong>分镜编辑与生成历史</strong>：
+                <ul>
+                    <li><code>storyboards</code> 表存储当前分镜的<strong>最终状态</strong>（展示在时间轴上的内容）。</li>
+                    <li><code>storyboard_assets</code> 表存储该分镜<strong>所有的生成历史</strong>（对话流中的候选图/视频），方便用户在编辑页“应用”旧素材。</li>
+                </ul>
+            </li>
+            <li>
+                <strong>JSON 字段应用</strong>：
+                <ul>
+                    <li>对于复杂的配置项（如字幕位置、音量调节、滤镜参数），使用 <code>JSON</code> 类型存储，避免表结构过于臃肿，同时保持灵活性。</li>
+                </ul>
+            </li>
+        </ul>
+    </div>
+
+    <h2>数据库表结构详情 (MySQL)</h2>
+
+    <h4>1. 用户表 (users)</h4>
+    <div class="section-desc">基础用户体系，支持登录与个人中心。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID</td>
+            </tr>
+            <tr>
+                <td><code>username</code></td>
+                <td>VARCHAR(50)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>用户名</td>
+            </tr>
+            <tr>
+                <td><code>password_hash</code></td>
+                <td>VARCHAR(255)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>密码哈希值</td>
+            </tr>
+            <tr>
+                <td><code>email</code></td>
+                <td>VARCHAR(100)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>邮箱（可选）</td>
+            </tr>
+            <tr>
+                <td><code>avatar</code></td>
+                <td>VARCHAR(255)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>用户头像URL</td>
+            </tr>
+            <tr>
+                <td><code>role</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>1</td>
+                <td>角色: 1-普通用户, 9-管理员</td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+            <tr>
+                <td><code>updated_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>更新时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_username (unique), idx_email</i></div>
+
+    <h4>2. 项目表 (projects)</h4>
+    <div class="section-desc">项目的顶层容器，对应“我的资产”中的卡片。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID</td>
+            </tr>
+            <tr>
+                <td><code>user_id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>归属用户ID (外键 -> users.id)</td>
+            </tr>
+            <tr>
+                <td><code>name</code></td>
+                <td>VARCHAR(100)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>项目名称</td>
+            </tr>
+            <tr>
+                <td><code>description</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>项目简介</td>
+            </tr>
+            <tr>
+                <td><code>cover_image</code></td>
+                <td>VARCHAR(255)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>封面图URL</td>
+            </tr>
+            <tr>
+                <td><code>type</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>1</td>
+                <td>类型: 1-剧本创作, 2-自由创作</td>
+            </tr>
+            <tr>
+                <td><code>status</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>1</td>
+                <td>状态: 1-进行中, 2-已归档, 3-已删除</td>
+            </tr>
+            <tr>
+                <td><code>aspect_ratio</code></td>
+                <td>VARCHAR(10)</td>
+                <td>YES</td>
+                <td>'9:16'</td>
+                <td>画幅比例: 9:16, 16:9, 3:4, 4:3</td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+            <tr>
+                <td><code>updated_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>更新时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_user_id, idx_created_at</i></div>
+
+    <h4>3. 策划文档/剧本版本表 (scripts)</h4>
+    <div class="section-desc">核心表。每次迭代（如V1.0 -> V1.1）都会生成一条新记录，作为该版本数据的根节点。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID (Version ID)</td>
+            </tr>
+            <tr>
+                <td><code>project_id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>归属项目ID (外键 -> projects.id)</td>
+            </tr>
+            <tr>
+                <td><code>version_number</code></td>
+                <td>VARCHAR(20)</td>
+                <td>YES</td>
+                <td>'V1.0'</td>
+                <td>版本号 (如 V1.0, V1.1)</td>
+            </tr>
+            <tr>
+                <td><code>title</code></td>
+                <td>VARCHAR(100)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>文档标题 (默认同项目名)</td>
+            </tr>
+            <tr>
+                <td><code>status</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>1</td>
+                <td>状态: 1-生成中, 2-已完成, 3-生成失败</td>
+            </tr>
+            <tr>
+                <td><code>script_content</code></td>
+                <td>LONGTEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>原始剧本内容/用户输入灵感</td>
+            </tr>
+            <tr>
+                <td><code>story_summary</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>故事梗概 (AI生成)</td>
+            </tr>
+            <tr>
+                <td><code>story_highlights</code></td>
+                <td>JSON</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>剧本亮点列表 <code>[{name, desc}]</code></td>
+            </tr>
+            <tr>
+                <td><code>visual_style</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>视觉风格详细描述</td>
+            </tr>
+            <tr>
+                <td><code>is_active</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>1</td>
+                <td>是否为当前最新版本: 0-否, 1-是</td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_project_id</i></div>
+
+    <h4>4. 角色表 (characters)</h4>
+    <div class="section-desc">依附于特定的 scripts 版本。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID</td>
+            </tr>
+            <tr>
+                <td><code>script_id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>归属脚本版本ID (外键 -> scripts.id)</td>
+            </tr>
+            <tr>
+                <td><code>name</code></td>
+                <td>VARCHAR(50)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>角色名称</td>
+            </tr>
+            <tr>
+                <td><code>gender</code></td>
+                <td>VARCHAR(10)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>性别</td>
+            </tr>
+            <tr>
+                <td><code>age</code></td>
+                <td>VARCHAR(20)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>年龄段</td>
+            </tr>
+            <tr>
+                <td><code>description</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>角色性格/背景描述</td>
+            </tr>
+            <tr>
+                <td><code>appearance_desc</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>角色外貌视觉描述</td>
+            </tr>
+            <tr>
+                <td><code>visual_prompt</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>生图提示词 (Prompt)</td>
+            </tr>
+            <tr>
+                <td><code>image_url</code></td>
+                <td>VARCHAR(255)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>角色立绘图URL</td>
+            </tr>
+            <tr>
+                <td><code>voice_id</code></td>
+                <td>VARCHAR(50)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>关联音色ID (TTS模型用)</td>
+            </tr>
+            <tr>
+                <td><code>voice_name</code></td>
+                <td>VARCHAR(50)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>音色名称 (如 "抒情男声")</td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_script_id</i></div>
+
+    <h4>5. 场景表 (scenes)</h4>
+    <div class="section-desc">依附于特定的 scripts 版本。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID</td>
+            </tr>
+            <tr>
+                <td><code>script_id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>归属脚本版本ID (外键 -> scripts.id)</td>
+            </tr>
+            <tr>
+                <td><code>name</code></td>
+                <td>VARCHAR(50)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>场景名称</td>
+            </tr>
+            <tr>
+                <td><code>description</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>场景氛围/布局描述</td>
+            </tr>
+            <tr>
+                <td><code>visual_desc</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>场景视觉详细描述</td>
+            </tr>
+            <tr>
+                <td><code>visual_prompt</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>生图提示词 (Prompt)</td>
+            </tr>
+            <tr>
+                <td><code>image_url</code></td>
+                <td>VARCHAR(255)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>场景立绘图URL</td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_script_id</i></div>
+
+    <h4>6. 分镜表 (storyboards)</h4>
+    <div class="section-desc">分镜编辑的核心表，存储<strong>最终确认</strong>的状态。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID</td>
+            </tr>
+            <tr>
+                <td><code>script_id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>归属脚本版本ID (外键 -> scripts.id)</td>
+            </tr>
+            <tr>
+                <td><code>scene_id</code></td>
+                <td>BIGINT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>关联场景ID (外键 -> scenes.id)</td>
+            </tr>
+            <tr>
+                <td><code>sequence</code></td>
+                <td>INT</td>
+                <td>YES</td>
+                <td>0</td>
+                <td>分镜顺序编号</td>
+            </tr>
+            <tr>
+                <td><code>shot_name</code></td>
+                <td>VARCHAR(50)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>分镜名称 (如 "分镜1-1")</td>
+            </tr>
+            <tr>
+                <td><code>visual_desc</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>画面描述</td>
+            </tr>
+            <tr>
+                <td><code>camera_movement</code></td>
+                <td>VARCHAR(100)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>镜头设计/运镜方式</td>
+            </tr>
+            <tr>
+                <td><code>dialogue</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>台词内容</td>
+            </tr>
+            <tr>
+                <td><code>character_id</code></td>
+                <td>BIGINT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>配音角色ID (外键 -> characters.id, NULL为旁白)</td>
+            </tr>
+            <tr>
+                <td><code>duration</code></td>
+                <td>INT</td>
+                <td>YES</td>
+                <td>3000</td>
+                <td>时长 (毫秒)</td>
+            </tr>
+            <tr>
+                <td><code>visual_prompt</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>画面生图提示词</td>
+            </tr>
+            <tr>
+                <td><code>image_url</code></td>
+                <td>VARCHAR(255)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>最终画面图URL</td>
+            </tr>
+            <tr>
+                <td><code>video_url</code></td>
+                <td>VARCHAR(255)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>最终视频URL</td>
+            </tr>
+            <tr>
+                <td><code>audio_url</code></td>
+                <td>VARCHAR(255)</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>最终配音URL</td>
+            </tr>
+            <tr>
+                <td><code>subtitle_config</code></td>
+                <td>JSON</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>字幕配置 <code>{x, y, fontSize, text}</code></td>
+            </tr>
+            <tr>
+                <td><code>audio_config</code></td>
+                <td>JSON</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>音频配置 <code>{vol, speed, emotion, bgmId}</code></td>
+            </tr>
+            <tr>
+                <td><code>status</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>1</td>
+                <td>状态: 1-生成中, 2-完成</td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+            <tr>
+                <td><code>updated_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>更新时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_script_id, idx_scene_id</i></div>
+
+    <h4>7. 分镜生成历史/素材表 (storyboard_assets)</h4>
+    <div class="section-desc">用于“对话流展示”，存储所有尝试生成的中间素材。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID</td>
+            </tr>
+            <tr>
+                <td><code>storyboard_id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>归属分镜ID (外键 -> storyboards.id)</td>
+            </tr>
+            <tr>
+                <td><code>type</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>1</td>
+                <td>类型: 1-图片, 2-视频</td>
+            </tr>
+            <tr>
+                <td><code>prompt</code></td>
+                <td>TEXT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>生成该素材时的提示词</td>
+            </tr>
+            <tr>
+                <td><code>url</code></td>
+                <td>VARCHAR(255)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>素材URL</td>
+            </tr>
+            <tr>
+                <td><code>is_selected</code></td>
+                <td>TINYINT</td>
+                <td>YES</td>
+                <td>0</td>
+                <td>是否被选中应用: 0-否, 1-是</td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_storyboard_id</i></div>
+
+    <h4>8. 通用资产表 (assets)</h4>
+    <div class="section-desc">管理用户上传的文件及项目中的通用资源（如背景音乐）。</div>
+    <table>
+        <thead>
+            <tr>
+                <th>字段名</th>
+                <th>数据类型</th>
+                <th>必填</th>
+                <th>默认值</th>
+                <th>注释</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>AUTO_INCREMENT</td>
+                <td>主键ID</td>
+            </tr>
+            <tr>
+                <td><code>user_id</code></td>
+                <td>BIGINT</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>上传者ID</td>
+            </tr>
+            <tr>
+                <td><code>project_id</code></td>
+                <td>BIGINT</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>关联项目ID (NULL表示公共/系统资源)</td>
+            </tr>
+            <tr>
+                <td><code>type</code></td>
+                <td>VARCHAR(20)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>类型: script, image, audio, video</td>
+            </tr>
+            <tr>
+                <td><code>name</code></td>
+                <td>VARCHAR(100)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>原始文件名</td>
+            </tr>
+            <tr>
+                <td><code>url</code></td>
+                <td>VARCHAR(255)</td>
+                <td>YES</td>
+                <td>-</td>
+                <td>文件存储地址</td>
+            </tr>
+            <tr>
+                <td><code>meta_data</code></td>
+                <td>JSON</td>
+                <td>NO</td>
+                <td>NULL</td>
+                <td>元数据 <code>{size, duration, format}</code></td>
+            </tr>
+            <tr>
+                <td><code>created_at</code></td>
+                <td>DATETIME</td>
+                <td>YES</td>
+                <td>CURRENT_TIMESTAMP</td>
+                <td>创建时间</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="index-info"><i>索引: idx_user_id, idx_project_id</i></div>
+
+</body>
+</html>

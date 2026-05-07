@@ -1,0 +1,18 @@
+:root {
+  --el-color-primary: #409eff;
+  --bg-color: #1a1a1a;
+  --text-color: #e5eaf3;
+  --el-bg-color: #1a1a1a;
+  --el-text-color-primary: #e5eaf3;
+}
+
+body {
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  margin: 0;
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
+}
+
+html.dark {
+  /* Element Plus dark mode variables if needed, but we are defaulting to dark-ish */
+}
